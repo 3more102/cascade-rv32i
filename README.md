@@ -1,6 +1,6 @@
 # Cascade — a 5-stage pipelined RV32I core
 
-[![ci](https://github.com/OMAR-USERNAME/cascade-rv32i/actions/workflows/ci.yml/badge.svg)](https://github.com/OMAR-USERNAME/cascade-rv32i/actions/workflows/ci.yml)
+[![ci](https://github.com/3more102/cascade-rv32i/actions/workflows/ci.yml/badge.svg)](https://github.com/3more102/cascade-rv32i/actions/workflows/ci.yml)
 
 A complete RV32I(+Zicsr) processor in Verilog-2001: full operand
 bypassing, a load-use interlock, branch flushing, a memory-mapped I/O
