@@ -1,0 +1,73 @@
+# Generic synthesis for the Cascade core.
+# Run from the repository root:  yosys -q -s syn/yosys/synth.ys
+# (or `make synth`, which keeps the log)
+#
+# Two passes, because they answer different questions:
+#
+#   1. area  -- the core as it would actually be taped out or placed,
+#               with the verification trace port compiled out
+#   2. gates -- a flattened netlist that still carries the trace port,
+#               so `make gate-test` can run the whole regression on the
+#               synthesised result instead of the source
+#
+# `abc -g gates` maps everything to two-input primitives, so the cell
+# count is a technology-independent size that can be compared run to run.
+
+#-----------------------------------------------------------------------
+# pass 1: area report
+#-----------------------------------------------------------------------
+read_verilog -I rtl        \
+    rtl/alu.v              \
+    rtl/branch_unit.v      \
+    rtl/csr_file.v         \
+    rtl/decoder.v          \
+    rtl/forward_unit.v     \
+    rtl/hazard_unit.v      \
+    rtl/imm_gen.v          \
+    rtl/regfile.v          \
+    rtl/cascade_core.v
+
+hierarchy -check -top cascade_core
+proc
+opt -full
+fsm
+opt -full
+memory
+opt -full
+techmap
+opt -full
+abc -g gates
+opt_clean
+
+tee -o build/yosys_area.txt stat -width
+
+#-----------------------------------------------------------------------
+# pass 2: flattened gate netlist with the trace port, for gate-level sim
+#-----------------------------------------------------------------------
+design -reset
+
+read_verilog -I rtl -DCASCADE_TRACE \
+    rtl/alu.v              \
+    rtl/branch_unit.v      \
+    rtl/csr_file.v         \
+    rtl/decoder.v          \
+    rtl/forward_unit.v     \
+    rtl/hazard_unit.v      \
+    rtl/imm_gen.v          \
+    rtl/regfile.v          \
+    rtl/cascade_core.v
+
+hierarchy -check -top cascade_core
+flatten
+proc
+opt -full
+fsm
+opt -full
+memory
+opt -full
+techmap
+opt -full
+abc -g gates
+opt_clean
+
+write_verilog -noattr build/cascade_core_gates.v

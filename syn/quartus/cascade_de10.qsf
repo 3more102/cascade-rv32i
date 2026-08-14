@@ -1,0 +1,75 @@
+# =====================================================================
+# Cascade RV32I on the Terasic DE10-Standard (Cyclone V 5CSXFC6D6F31C6)
+#
+# Build from this directory:
+#     quartus_sh --flow compile cascade_de10
+#
+# Pin notes
+#   clk / rst_n / led[2:0] are taken from a project already verified on
+#   this board. led[7:3] and the UART pin are transcribed from the
+#   DE10-Standard user manual and have not been checked against
+#   hardware here -- confirm them before programming a board.
+# =====================================================================
+
+set_global_assignment -name FAMILY "Cyclone V"
+set_global_assignment -name DEVICE 5CSXFC6D6F31C6
+set_global_assignment -name TOP_LEVEL_ENTITY cascade_fpga_top
+set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+set_global_assignment -name VERILOG_INPUT_VERSION VERILOG_2001
+set_global_assignment -name SEARCH_PATH ../../rtl
+
+# ---------------------------------------------------------------- RTL
+set_global_assignment -name VERILOG_FILE ../../rtl/alu.v
+set_global_assignment -name VERILOG_FILE ../../rtl/branch_unit.v
+set_global_assignment -name VERILOG_FILE ../../rtl/cascade_core.v
+set_global_assignment -name VERILOG_FILE ../../rtl/cascade_fpga_top.v
+set_global_assignment -name VERILOG_FILE ../../rtl/cascade_soc.v
+set_global_assignment -name VERILOG_FILE ../../rtl/csr_file.v
+set_global_assignment -name VERILOG_FILE ../../rtl/decoder.v
+set_global_assignment -name VERILOG_FILE ../../rtl/dmem.v
+set_global_assignment -name VERILOG_FILE ../../rtl/forward_unit.v
+set_global_assignment -name VERILOG_FILE ../../rtl/hazard_unit.v
+set_global_assignment -name VERILOG_FILE ../../rtl/imem.v
+set_global_assignment -name VERILOG_FILE ../../rtl/imm_gen.v
+set_global_assignment -name VERILOG_FILE ../../rtl/regfile.v
+set_global_assignment -name VERILOG_FILE ../../rtl/uart_tx.v
+
+set_global_assignment -name SDC_FILE cascade_de10.sdc
+
+# ------------------------------------------------------------ location
+#   clk      CLOCK_50   50 MHz oscillator
+#   rst_n    KEY[0]     push button, idles high
+#   led      LEDR[7:0]
+#   uart_tx  GPIO_0[0]
+set_location_assignment PIN_AF14 -to clk
+set_location_assignment PIN_AJ4  -to rst_n
+set_location_assignment PIN_AA24 -to led[0]
+set_location_assignment PIN_AB23 -to led[1]
+set_location_assignment PIN_AC23 -to led[2]
+set_location_assignment PIN_AD24 -to led[3]
+set_location_assignment PIN_AG25 -to led[4]
+set_location_assignment PIN_AF25 -to led[5]
+set_location_assignment PIN_AE24 -to led[6]
+set_location_assignment PIN_AF24 -to led[7]
+set_location_assignment PIN_AC18 -to uart_tx
+
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to rst_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to led[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to uart_tx
+
+# --------------------------------------------------------------- misc
+set_global_assignment -name CYCLONEII_RESERVE_NCEO_AFTER_CONFIGURATION "USE AS REGULAR IO"
+set_global_assignment -name RESERVE_DATA0_AFTER_CONFIGURATION "USE AS REGULAR IO"
+set_global_assignment -name RESERVE_DATA1_AFTER_CONFIGURATION "USE AS REGULAR IO"
+set_global_assignment -name RESERVE_FLASH_NCE_AFTER_CONFIGURATION "USE AS REGULAR IO"
+set_global_assignment -name RESERVE_DCLK_AFTER_CONFIGURATION "USE AS REGULAR IO"
+
+set_global_assignment -name LAST_QUARTUS_VERSION "18.1.0 Lite Edition"

@@ -1,0 +1,9 @@
+# Keep LF everywhere. The Makefile and the shell steps in CI run on
+# Linux, and a CRLF checkout on Windows would break both.
+* text=auto eol=lf
+
+*.hex   text eol=lf
+*.s     text eol=lf
+*.v     text eol=lf
+*.vh    text eol=lf
+*.ys    text eol=lf

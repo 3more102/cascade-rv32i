@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Icarus Verilog and Yosys
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog yosys
+          iverilog -V | head -1
+          yosys -V
+
+      - name: Lint
+        run: make lint
+
+      - name: Unit and directed tests
+        run: make test
+
+      - name: Constrained-random co-simulation
+        run: make random N=40
+
+      - name: Synthesis and area report
+        run: make synth
+
+      - name: Gate-level regression
+        run: make gate-test
+
+      - name: Mutation check
+        run: make mutate
+
+      - name: Upload area report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yosys-area-report
+          path: build/yosys_area.txt
+          if-no-files-found: ignore

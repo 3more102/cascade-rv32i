@@ -1,0 +1,35 @@
+# simulation and synthesis output
+build/
+*.vcd
+*.fst
+*.out
+*.log
+
+# Quartus -- the .qpf/.qsf/.sdc and the program images are tracked;
+# everything the compile generates is not
+syn/quartus/db/
+syn/quartus/incremental_db/
+syn/quartus/output_files/
+syn/quartus/*.qws
+syn/quartus/*.rpt
+syn/quartus/*.summary
+syn/quartus/*.jdi
+syn/quartus/*.pin
+syn/quartus/*.sof
+syn/quartus/*.done
+syn/quartus/*.smsg
+syn/quartus/c5_pin_model_dump.txt
+
+# Vivado
+syn/vivado/*.jou
+syn/vivado/*.log
+syn/vivado/*.str
+syn/vivado/vivado_project/
+.Xil/
+
+# editors and OS
+__pycache__/
+*.pyc
+.vscode/
+.DS_Store
+Thumbs.db
