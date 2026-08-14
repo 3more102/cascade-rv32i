@@ -175,6 +175,39 @@ class ISS:
             if not illegal:
                 mw = (addr, u32(data), strb)
                 self.store_word(addr, u32(data), strb)
+        elif op == 0x33 and f7 == 0x01:                       # RV32M
+            # Python's // and % floor toward negative infinity; RISC-V
+            # truncates toward zero and takes the remainder's sign from
+            # the dividend. Both are built from magnitudes here rather
+            # than leaning on the language's rounding rule.
+            sa, sb = s32(a), s32(b)
+            if f3 == 0:                                       # mul
+                v = u32(sa * sb)
+            elif f3 == 1:                                     # mulh
+                v = u32((sa * sb) >> 32)
+            elif f3 == 2:                                     # mulhsu
+                v = u32((sa * b) >> 32)
+            elif f3 == 3:                                     # mulhu
+                v = u32((a * b) >> 32)
+            elif f3 == 4:                                     # div
+                if b == 0:
+                    v = 0xFFFF_FFFF
+                else:
+                    q = abs(sa) // abs(sb)
+                    v = u32(-q if (sa < 0) != (sb < 0) else q)
+            elif f3 == 5:                                     # divu
+                v = 0xFFFF_FFFF if b == 0 else u32(a // b)
+            elif f3 == 6:                                     # rem
+                if b == 0:
+                    v = u32(a)
+                else:
+                    q = abs(sa) // abs(sb)
+                    if (sa < 0) != (sb < 0):
+                        q = -q
+                    v = u32(sa - q * sb)
+            else:                                             # remu
+                v = u32(a) if b == 0 else u32(a % b)
+            wr = (rd, v)
         elif op in (0x13, 0x33):
             imm = op == 0x13
             rhs = i_imm if imm else b

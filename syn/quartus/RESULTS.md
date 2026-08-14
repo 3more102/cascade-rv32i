@@ -4,6 +4,11 @@ Quartus Prime 18.1.0 Lite Edition, device 5CSXFC6D6F31C6.
 Regenerate with `make quartus`; this file is a copy of the summaries
 Quartus wrote, kept so the numbers in the README are traceable.
 
+> **Captured from the RV32I build, before the M extension.** The
+> multiply/divide unit adds a 33×33 multiplier, so the ALM count, the
+> DSP count and Fmax below are all stale for the current RTL. Re-run
+> `make quartus` to refresh them.
+
 ## Fitter
 
 ```

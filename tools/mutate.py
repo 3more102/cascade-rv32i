@@ -41,13 +41,18 @@ ROOT = os.path.dirname(HERE)
 MUTANTS = [
     ("load-use interlock removed",
      "hazard_unit.v",
-     "assign stall = load_in_ex && (hit_rs1 || hit_rs2);",
-     "assign stall = 1'b0;"),
+     "assign stall_id = load_in_ex && (hit_rs1 || hit_rs2) && !stall_ex;",
+     "assign stall_id = 1'b0;"),
 
     ("branch flush removed",
      "hazard_unit.v",
-     "assign flush = ex_take_branch;",
-     "assign flush = 1'b0;"),
+     "assign flush    = ex_take_branch;",
+     "assign flush    = 1'b0;"),
+
+    ("multi-cycle EX interlock removed",
+     "hazard_unit.v",
+     "assign stall_ex = ex_md_busy;",
+     "assign stall_ex = 1'b0;"),
 
     ("store-data operand no longer exempt from the stall",
      "hazard_unit.v",
@@ -117,6 +122,48 @@ MUTANTS = [
      "cascade_core.v",
      "wire        csr_wr_en   = (ex_csr_op == `CSR_RW) ? 1'b1 : (ex_rs1 != 5'd0);",
      "wire        csr_wr_en   = 1'b1;"),
+
+    # ---- RV32M ----
+    ("multiply operands re-read every cycle instead of latched once",
+     "mul_div.v",
+     "wire signed [65:0] prod = mul_a_r * mul_b_r;",
+     "wire signed [65:0] prod = $signed({a_signed & a[31], a}) * "
+     "$signed({b_signed & b[31], b});"),
+
+    ("quotient sign never reapplied",
+     "mul_div.v",
+     "wire [31:0] quotient  = sign_q ? (~q      + 32'd1) : q;",
+     "wire [31:0] quotient  = q;"),
+
+    ("remainder takes the divisor's sign instead of the dividend's",
+     "mul_div.v",
+     "sign_r  <= div_signed && a[31];",
+     "sign_r  <= div_signed && b[31];"),
+
+    ("divide-by-zero result not forced to all ones",
+     "mul_div.v",
+     "wire div_by_zero = (b_r == 32'd0);",
+     "wire div_by_zero = 1'b0;"),
+
+    ("MULHSU sign-extends its unsigned operand",
+     "mul_div.v",
+     "wire b_signed = (funct3[1] == 1'b0);",
+     "wire b_signed = 1'b1;"),
+
+    ("multiplier never sign-extends rs1",
+     "mul_div.v",
+     "wire a_signed = (funct3 != 3'b011);",
+     "wire a_signed = 1'b0;"),
+
+    ("divider runs one iteration short",
+     "mul_div.v",
+     "cnt     <= 6'd32;",
+     "cnt     <= 6'd31;"),
+
+    ("MULH returns the low half of the product",
+     "mul_div.v",
+     "3'b001:  result = prod_r[63:32];                // MULH",
+     "3'b001:  result = prod_r[31:0];                 // MULH"),
 ]
 
 

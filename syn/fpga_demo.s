@@ -73,4 +73,4 @@ delay_loop:
 
     .data
 banner:
-    .string "\nCascade RV32I -- 5-stage pipeline, running on real silicon.\n"
+    .string "\nCascade RV32IM -- 5-stage pipeline, running on real silicon.\n"

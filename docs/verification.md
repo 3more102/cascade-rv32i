@@ -13,7 +13,7 @@ the layer below it cannot.
 
 ## 1. Directed tests — does each mechanism work at all?
 
-Eleven assembly programs in `tests/asm/`, each self-checking: the
+Thirteen assembly programs in `tests/asm/`, each self-checking: the
 program computes its own verdict, leaves it in `a0`, and executes
 `ECALL`. Zero means pass; anything else is the id of the check that
 failed, so a failure names itself without a debugger.
@@ -31,11 +31,26 @@ failed, so a failure names itself without a debugger.
 | `09_sort` | bubble sort — nested loops and a very high taken-branch rate |
 | `10_hello` | the memory-mapped character port, including the busy poll |
 | `11_perf` | the cycle cost model, via `mcycle` and `minstret` |
+| `12_muldiv` | all eight RV32M ops over the four sign quadrants, plus both spec-mandated edge results |
+| `13_muldiv_hazard` | the multi-cycle stall against every pipeline mechanism it can collide with |
 
 `06_hazard` is the one that earns its keep. It walks producer/consumer
 distances 1 through 4 individually, checks that a write to `x0` is never
 forwarded, and — the two cases most likely to be wrong — verifies that a
 taken branch's shadow neither writes a register nor reaches memory.
+
+`13_muldiv_hazard` is its counterpart for the M extension, and it exists
+because the multi-cycle stall is a *different shape* from the load-use
+stall, not the same mechanism with another trigger (see
+[architecture.md §2](architecture.md)). Getting the two the same way
+round holds ID/EX when it should bubble it, which corrupts the
+instruction *behind* the multiply rather than the multiply itself — so
+the test deliberately puts a multiply or divide next to each thing that
+could notice: forwarding at distance 1 and 2, back-to-back mul/mul and
+div/div, `rd` aliasing `rs1`, a load feeding a multiply, a multiply
+feeding a store's data and a store's address, a multiply in a branch
+shadow and at a branch target, a multiply writing `x0`, a `jalr` target
+computed by a divide, and a divide inside a counted loop.
 
 ---
 
@@ -71,6 +86,31 @@ constraints exist only to keep programs terminating and in bounds:
 Every random program is checked instruction by instruction against the
 model. Failures are reproducible from the seed alone.
 
+### The blind spot co-simulation has by construction
+
+Co-simulation proves the RTL and the model *agree*. It does not prove
+either is right. For most of RV32I that gap is narrow, because the
+directed tests pin the values independently. RV32M is where it stops
+being narrow: `DIV` truncates toward zero and `REM` takes the dividend's
+sign, which is **not** what Python's `//` and `%` do, and it would be
+entirely possible to write the same off-by-a-sign into `iss.py` and
+`mul_div.v` and watch them agree all day.
+
+So `iss.py`'s M semantics were checked against a second, independent
+derivation — `math.trunc` and `math.fmod` on the mathematical quotient,
+a different code path from the model's own magnitude-plus-sign-fixup —
+over every ordered pair from a 13-value corner list (0, ±1, ±2, −2³¹,
+2³¹−1, ±(2³¹−1), small primes) plus 3,000 random pairs, for all eight
+operations:
+
+```
+checked 25352, skipped 0, mismatches: 0
+```
+
+That is the step that makes the RTL-vs-model comparison mean something
+for this extension rather than just meaning the two were written by the
+same person on the same afternoon.
+
 ### Why the counters are wildcards
 
 `mcycle` is obviously beyond a functional model. `minstret` is too, and
@@ -94,30 +134,58 @@ bug a real 5-stage core could plausibly ship with:
 |----------|-----------|
 | load-use interlock removed | most of the suite |
 | branch flush removed | `03_branch`, `04_jump`, `06_hazard`, `08_fib` |
+| multi-cycle EX interlock removed | `11_perf`, `12_muldiv`, `13_muldiv_hazard` |
 | store-data operand no longer exempt from the stall | `11_perf` (a cycle count — no value changes) |
 | bypass priority inverted | almost everything |
 | `x0` treated as a real bypass source | `06_hazard` |
 | a load in EX/MEM used as a bypass source | *equivalent — see below* |
-| MEM-stage store-data bypass removed | random programs |
-| `lb` loses its sign extension | `05_loadstore`, random |
+| MEM-stage store-data bypass removed | `06_hazard` |
+| `lb` loses its sign extension | `05_loadstore` |
 | `sh` byte-enables stuck low | `05_loadstore`, random |
 | `jalr` forgets to clear bit 0 | `04_jump` |
 | `sra` degraded to a logical shift | `02_shift`, random |
 | shift amount not masked to five bits | `02_shift`, random |
 | `bge`/`blt` swapped | `03_branch`, `09_sort` |
 | register file loses write-first bypass | almost everything |
-| `csrrs` with a zero source field writes anyway | `07_csr`, `11_perf` |
+| `csrrs` with a zero source field writes anyway | `10_hello`, `11_perf` |
+| multiply operands re-read every cycle instead of latched once | `10_hello`, `13_muldiv_hazard`, random |
+| quotient sign never reapplied | `10_hello`, `12_muldiv`, `13_muldiv_hazard` |
+| remainder takes the divisor's sign instead of the dividend's | `12_muldiv`, `13_muldiv_hazard`, random |
+| divide-by-zero result not forced to all ones | `13_muldiv_hazard`, random |
+| `MULHSU` sign-extends its unsigned operand | `12_muldiv`, random |
+| multiplier never sign-extends `rs1` | `12_muldiv`, random |
+| divider runs one iteration short | `11_perf`, `12_muldiv`, `13_muldiv_hazard` |
+| `MULH` returns the low half of the product | `12_muldiv`, random |
 
-Result: **14 killed, 1 equivalent, 0 surviving.**
+Result: **23 killed, 1 equivalent, 0 surviving.**
 
-Two of these were only caught after the fact, and both changed the test
-plan:
+Three of these were only caught after the fact, and each changed the
+test plan:
 
 - **The store-data mutation initially survived.** It cannot be caught by
   any value comparison — removing the exemption keeps every result
   correct and only costs a cycle. It is now killed by a direct cycle
   count in `11_perf.s`. A performance property needed a performance
   assertion.
+
+- **The MEM-stage store-data bypass mutation also initially survived,**
+  and for a more embarrassing reason: `06_hazard.s` had a directed case
+  for exactly this path — a load feeding a store's data operand at
+  distance 1 — but by that point in the file, register `t2` already
+  happened to hold the same value the load was about to fetch (check 9
+  had loaded the identical address two checks earlier). Deleting the
+  bypass makes the store write the *stale* value instead of the fresh
+  one, and here the stale value and the fresh value were the same
+  32-bit word, so the wrong RTL produced the right answer by accident.
+  Mutation testing does not care why a test passes, only that it does,
+  which is exactly why this needed a mutant to surface it. The fix
+  inverts `t2` immediately before the load (`xori t2, t2, -1`) so a
+  missing bypass is structurally guaranteed to write something
+  distinguishable. The lesson generalises: any directed check that
+  reuses a register or address from an earlier check should be read
+  with the question "could the wrong answer coincide with the right
+  one here?", because equality is the one failure a diff-based checker
+  cannot see past.
 
 - **The load-bypass mutation survives and always will.** Removing the
   `!exmem_is_load` guard in `forward_unit.v` cannot change any result:
@@ -181,5 +249,6 @@ make test              # unit + directed + co-simulation
 make random N=200      # 200 random programs
 make gate-test         # the same suite on the synthesised netlist
 make mutate            # inject the known bugs and confirm they are caught
+make check-model       # validate the golden model's RV32M semantics
 make wave TEST=06_hazard
 ```

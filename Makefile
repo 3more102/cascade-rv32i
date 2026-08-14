@@ -1,5 +1,5 @@
 # =====================================================================
-# Cascade RV32I -- build, regression and synthesis
+# Cascade RV32IM -- build, regression and synthesis
 #
 # Everything here runs on Icarus Verilog, Yosys and Python 3. There is
 # no RISC-V toolchain dependency: tools/asm.py assembles the test
@@ -21,19 +21,20 @@ RTL      := $(wildcard rtl/*.v)
 TB       := $(wildcard tb/*.v)
 GATES    := $(BUILD)/cascade_core_gates.v
 
-.PHONY: all help test random synth gate-test mutate lint wave \
+.PHONY: all help test random synth gate-test mutate check-model lint wave \
         fpga-prog quartus ci clean
 
 all: test
 
 help:
-	@echo "Cascade RV32I"
+	@echo "Cascade RV32IM"
 	@echo ""
 	@echo "  make test              unit testbenches + directed tests + co-simulation"
 	@echo "  make random N=50       ...and N constrained-random programs"
 	@echo "  make synth             Yosys area report and gate netlist"
 	@echo "  make gate-test         run the regression on the synthesised netlist"
 	@echo "  make mutate            inject known bugs and check the suite catches them"
+	@echo "  make check-model       validate the golden model's RV32M semantics"
 	@echo "  make lint              elaborate everything with warnings enabled"
 	@echo "  make wave TEST=06_hazard   run one test and open the waveform"
 	@echo "  make fpga-prog         assemble the FPGA demo into syn/quartus/"
@@ -69,6 +70,11 @@ gate-test: $(GATES)
 mutate:
 	@$(PY) tools/mutate.py --random $(MUT_N)
 
+# Co-simulation only proves the RTL and the model agree. This is what
+# stops them agreeing on the same wrong answer for mul/div.
+check-model:
+	@$(PY) tools/check_m_semantics.py
+
 lint: | $(BUILD)
 	@$(IVERILOG) -g2005 -Wall -DCASCADE_TRACE -I rtl -o $(BUILD)/lint.out \
 		-s cascade_soc $(RTL)
@@ -88,7 +94,7 @@ quartus: fpga-prog
 	cd syn/quartus && quartus_sh --flow compile cascade_de10
 
 # --------------------------------------------------------------- CI
-ci: lint test synth gate-test mutate
+ci: lint check-model test synth gate-test mutate
 	@$(PY) tools/runtests.py --build $(BUILD) --random 25 --no-unit
 
 $(BUILD):

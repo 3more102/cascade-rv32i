@@ -1,5 +1,5 @@
 //======================================================================
-// cascade_defs.vh -- shared encodings for the Cascade RV32I core
+// cascade_defs.vh -- shared encodings for the Cascade RV32IM core
 //======================================================================
 `ifndef CASCADE_DEFS_VH
 `define CASCADE_DEFS_VH
@@ -35,10 +35,24 @@
 `define A_ZERO      2'd2
 
 // ---------------- Writeback source select ----------------
-`define WB_ALU      2'd0
-`define WB_MEM      2'd1
-`define WB_PC4      2'd2
-`define WB_CSR      2'd3
+`define WB_ALU      3'd0
+`define WB_MEM      3'd1
+`define WB_PC4      3'd2
+`define WB_CSR      3'd3
+`define WB_MD       3'd4    // RV32M multiply/divide result
+
+// ---------------- RV32M ----------------
+// The M extension reuses OP_REG; funct7 tells it apart from base
+// arithmetic, and funct3 selects one of the eight operations.
+`define F7_MULDIV   7'b0000001
+`define F3_MUL      3'b000
+`define F3_MULH     3'b001
+`define F3_MULHSU   3'b010
+`define F3_MULHU    3'b011
+`define F3_DIV      3'b100
+`define F3_DIVU     3'b101
+`define F3_REM      3'b110
+`define F3_REMU     3'b111
 
 // ---------------- CSR operations ----------------
 `define CSR_NONE    2'd0

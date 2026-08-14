@@ -24,6 +24,7 @@ read_verilog -I rtl        \
     rtl/forward_unit.v     \
     rtl/hazard_unit.v      \
     rtl/imm_gen.v          \
+    rtl/mul_div.v          \
     rtl/regfile.v          \
     rtl/cascade_core.v
 
@@ -54,6 +55,7 @@ read_verilog -I rtl -DCASCADE_TRACE \
     rtl/forward_unit.v     \
     rtl/hazard_unit.v      \
     rtl/imm_gen.v          \
+    rtl/mul_div.v          \
     rtl/regfile.v          \
     rtl/cascade_core.v
 

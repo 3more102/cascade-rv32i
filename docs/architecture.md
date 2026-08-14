@@ -1,6 +1,6 @@
 # Cascade — microarchitecture
 
-A 5-stage, in-order, single-issue RV32I core with the Zicsr counters.
+A 5-stage, in-order, single-issue RV32IM core with the Zicsr counters.
 Everything here is deliberately classical: the point of the design is
 that each mechanism is visible and testable, not that it is clever.
 
@@ -84,6 +84,65 @@ results stay right if you remove it, only the cycle count changes. It is
 therefore checked by a cycle count, in `tests/asm/11_perf.s`, not by a
 value comparison.
 
+### The multi-cycle EX interlock — a different stall shape
+
+`MUL` takes 3 cycles in EX and `DIV` takes 34. That is a stall too, but
+it is **not** the load-use stall with a different trigger, and the
+distinction is the single easiest thing to get wrong here:
+
+| | load-use | multi-cycle EX |
+|---|---|---|
+| who is waiting | the **consumer**, in ID | the **producer**, in EX |
+| PC, IF/ID | freeze | freeze |
+| ID/EX | **bubble** | **freeze** |
+| EX/MEM | flows | **bubble** |
+
+A load-use stall has to empty the EX slot so the consumer can be
+re-presented next cycle. A multi-cycle stall has to do the opposite: the
+producer must stay in EX until it is finished, so ID/EX holds its value
+and the empty slot appears *downstream* instead.
+
+```
+   mul x5, x1, x2    IF  ID  EX  EX  EX  MEM WB
+   add x6, x5, x0        IF  ID  ID  ID  EX  MEM WB   <- ID/EX held
+                                     ^^ EX/MEM bubbles here, not ID/EX
+```
+
+The two cannot fire at once — one needs a load in EX, the other a
+mul/div — so the priority between them is defensive rather than
+load-bearing.
+
+This has a consequence that is easy to miss. Because `stall_ex` bubbles
+EX/MEM, the bypass network feeding the unit's operands is torn down
+underneath it while it runs. A producer that was being forwarded into
+`a`/`b` walks off the end of that network: EX/MEM on the request cycle,
+MEM/WB on the next, retired on the one after. Meanwhile ID/EX is frozen,
+so the `rs1_val`/`rs2_val` latched there are the values read from the
+register file *before* that producer wrote back — stale, and they stay
+stale, because a frozen ID/EX never re-reads.
+
+```
+   add x1, x2, x3    IF  ID  EX  MEM WB
+   xor x6, x7, x8        IF  ID  EX  MEM WB
+   mul x5, x1, x4            IF  ID  EX  EX  EX
+                                       ^   ^   ^
+                                       |   |   ID/EX rs1_val, stale
+                                       |   MEM/WB holds xor, no hit
+                                       MEM/WB holds add, bypass correct
+```
+
+So from the second stall cycle onward there is, in general, no correct
+source for the operands anywhere in the pipeline. `mul_div.v` therefore
+latches both on its request cycle — the one cycle where forwarding is
+guaranteed right — and never reads them again. `req` is level-held
+rather than a pulse, and only the idle state acts on it, which makes the
+capture self-limiting.
+
+This is not a comment anyone should take on trust, so it is settled
+empirically: `tools/mutate.py` carries a mutant that re-reads `a`/`b`
+combinationally instead of using the latched copies, and the directed
+distance-2 case in `13_muldiv_hazard.s` kills it.
+
 ---
 
 ## 3. Control hazards
@@ -106,24 +165,86 @@ Fixed cost: **2 cycles per taken control transfer**, 0 for not-taken.
 
 ---
 
-## 4. Cycle cost model
+## 4. The multiply/divide unit
+
+`mul_div.v` sits beside the ALU in EX and drives the `stall_ex` shape
+described above. It is a small FSM: idle → capture → compute → done.
+
+**Multiply.** All four variants come out of one 33×33 signed product.
+Each operand is widened to 33 bits with a sign bit chosen per operation:
+
+| | rs1 | rs2 |
+|---|---|---|
+| `MUL` | either (low half only) | either |
+| `MULH` | signed | signed |
+| `MULHSU` | signed | **unsigned** |
+| `MULHU` | unsigned | unsigned |
+
+`MUL` takes the low 32 bits of the product and the other three take the
+high 32. Widening to 33 bits is what makes a single signed multiplier
+cover the unsigned cases, and `MULHSU` — the one that cannot be built
+from the other two — falls out for free. The product is registered
+rather than fed straight into the EX result mux, so the multiplier's
+carry chain does not have to share a cycle with the mux and the EX/MEM
+setup time.
+
+**Divide.** A plain radix-2 restoring divider over operand *magnitudes*,
+one quotient bit per cycle, 32 iterations, with the signs reapplied at
+the end: the quotient takes the XOR of the operand signs, the remainder
+always takes the dividend's. Working in magnitudes is what keeps the
+loop itself unsigned and identical for `DIV` and `DIVU`.
+
+The two results the spec calls out by name need less special-casing than
+they look like they should:
+
+- **Divide by zero** must give an all-ones quotient and a remainder
+  equal to the dividend. The quotient needs an explicit override. The
+  *remainder does not*: with a zero divisor the loop never subtracts, so
+  it shifts the dividend straight through and the sign fixup restores it
+  exactly. Adding an override there would be a second way of computing
+  the same value — which is why there isn't one.
+- **Signed overflow**, `DIV(-2³¹, -1)`, must return `-2³¹`. This needs
+  no special case at all. `|-2³¹|` is `0x80000000`, the quotient
+  magnitude comes out `0x80000000`, and both operands are negative so no
+  negation is applied. The required answer falls out of the magnitude
+  arithmetic, and `REM` of the same pair gives 0 as it must.
+
+Both claims are load-bearing rather than decorative, so both are pinned
+by directed tests in `13_muldiv_hazard.s` and by mutants in
+`tools/mutate.py`.
+
+---
+
+## 5. Cycle cost model
 
 Everything the pipeline can cost you:
 
 | event | cost | why |
 |-------|------|-----|
 | any instruction | 1 cycle | single-issue, in order |
+| `MUL` family | +2 | 3 cycles in EX |
+| `DIV` family | +33 | 34 cycles in EX, constant |
 | taken branch or jump | +2 | shadow flush, resolved in EX |
 | load feeding the next instruction's EX operand | +1 | result not ready until end of MEM |
 | load feeding the next instruction's *store data* | +0 | MEM/WB→MEM bypass |
 | everything else | +0 | fully bypassed |
 
-Measured CPI across the regression is **1.28**, and every value in the
-table above is asserted directly by `tests/asm/11_perf.s`.
+Every value in that table is asserted directly by `tests/asm/11_perf.s`,
+from software, using `mcycle` and `minstret`. That is not decoration:
+multi-cycle EX latency has no value signature whatsoever. A divider that
+took forty cycles instead of thirty-four would return the right quotient
+every time and leave the entire co-simulation suite green. The same is
+true of the store-data exemption. Both are pinned by cycle counts
+because nothing else can see them.
+
+Measured CPI is **1.31** over the RV32I directed subset and **2.15**
+over the whole regression. The gap is entirely the divider: across the
+random programs, divides are 2.6 % of the retired instructions and
+36 % of the cycles.
 
 ---
 
-## 5. Memory and I/O
+## 6. Memory and I/O
 
 Harvard: separate instruction and data address spaces. Both memories
 read combinationally, so a fetch completes inside IF and a load
@@ -132,9 +253,12 @@ completes inside MEM without an extra stage.
 That decision has a measurable price. On the DE10-Standard build the
 instruction memory becomes a LUT ROM, but the data memory — async read
 *and* byte-enabled writes — cannot map to a block RAM at all, so its
-256 × 32 bits become 8,192 flip-flops. The core itself holds 1,575; the
-board build reports 9,650. Almost the entire difference is that one
-memory. A block-RAM port would need a registered read and either a
+256 × 32 bits become 8,192 flip-flops. On the RV32I build the core
+itself held 1,575 flip-flops while the board build reported 9,650 —
+almost the entire difference is that one memory. (Those two numbers are
+from the pre-M-extension compile and have not been re-measured; the
+generic Yosys count for the RV32IM core is 1,847. The conclusion is
+unaffected, because the memory dominates either way.) A block-RAM port would need a registered read and either a
 sixth stage or a fetch stall, which is the natural next change if the
 design ever needs a larger memory.
 
@@ -154,7 +278,7 @@ it is a simplification rather than the specified behaviour.
 
 ---
 
-## 6. CSRs
+## 7. CSRs
 
 `mcycle`/`mcycleh`, `minstret`/`minstreth`, `mscratch`, `mtvec`,
 `mhartid`. `mcycle` counts every cycle out of reset; `minstret` counts
@@ -168,7 +292,7 @@ machine rather than vectoring.
 
 ---
 
-## 7. Reset
+## 8. Reset
 
 Asynchronous assert, synchronous release, with a three-stage
 synchroniser in `cascade_fpga_top.v`. The architectural register file is
@@ -180,11 +304,15 @@ instead of after a warm-up.
 
 ---
 
-## 8. What is not implemented
+## 9. What is not implemented
 
 - No traps, exceptions or interrupts (`mtvec` is a register, not a vector)
 - No misaligned-access fault
-- No M extension (multiply/divide), no compressed instructions
+- No compressed instructions, no atomics, no floating point
+- The divider is radix-2: 34 cycles, constant regardless of operands. A
+  radix-4 divider would halve that; an early-exit one would beat it on
+  small operands at the cost of a variable latency the cost model would
+  then have to describe
 - No caches, no memory protection, no privilege levels beyond machine mode
 - Static not-taken only: no branch predictor, no BTB
 - `FENCE` retires as a NOP — correct for a single hart with no caches

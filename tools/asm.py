@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-asm.py -- a self-contained RV32I + Zicsr assembler.
+asm.py -- a self-contained RV32IM + Zicsr assembler.
 
 The repository deliberately does not depend on a RISC-V GCC toolchain:
 this assembler is the only thing standing between the .s files in
@@ -12,8 +12,9 @@ Usage
     asm.py input.s -o build/prog          # writes prog.imem.hex, prog.dmem.hex
 
 Supported
-    all 40 RV32I base instructions, the six Zicsr instructions, the usual
-    pseudo-instructions, and the directives
+    all 40 RV32I base instructions, the eight RV32M multiply/divide
+    instructions, the six Zicsr instructions, the usual pseudo-instructions,
+    and the directives
     .text .data .word .half .byte .string .asciz .space .align .globl
 
 Sections are separate address spaces because the core is Harvard:
@@ -132,6 +133,10 @@ R_OPS = {  # name: (funct7, funct3)
     "add": (0x00, 0), "sub": (0x20, 0), "sll": (0x00, 1), "slt": (0x00, 2),
     "sltu": (0x00, 3), "xor": (0x00, 4), "srl": (0x00, 5), "sra": (0x20, 5),
     "or": (0x00, 6), "and": (0x00, 7),
+    # RV32M -- same R-type shape, distinguished only by funct7 = 0x01
+    "mul": (0x01, 0), "mulh": (0x01, 1), "mulhsu": (0x01, 2),
+    "mulhu": (0x01, 3), "div": (0x01, 4), "divu": (0x01, 5),
+    "rem": (0x01, 6), "remu": (0x01, 7),
 }
 I_OPS = {"addi": 0, "slti": 2, "sltiu": 3, "xori": 4, "ori": 6, "andi": 7}
 ISH_OPS = {"slli": (1, 0x00), "srli": (5, 0x00), "srai": (5, 0x20)}
@@ -470,7 +475,7 @@ def write_hex(path, words, pad_to=0, fill=0):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="RV32I assembler for the Cascade core")
+    ap = argparse.ArgumentParser(description="RV32IM assembler for the Cascade core")
     ap.add_argument("source")
     ap.add_argument("-o", "--out", required=True,
                     help="output prefix; writes <prefix>.imem.hex and <prefix>.dmem.hex")

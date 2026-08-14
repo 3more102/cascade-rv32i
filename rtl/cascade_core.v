@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 //======================================================================
-// cascade_core.v -- Cascade: a 5-stage in-order RV32I(+Zicsr) core
+// cascade_core.v -- Cascade: a 5-stage in-order RV32IM(+Zicsr) core
 //
 //   IF  | ID  | EX  | MEM | WB
 //   ----+-----+-----+-----+----
@@ -10,8 +10,9 @@
 // Design points
 //   * Full EX-stage bypass from EX/MEM and MEM/WB, plus a write-first
 //     register file that closes the WB->ID path inside the regfile.
-//   * Single stall source: the load-use interlock. Store *data*
-//     operands are exempt and use a MEM/WB -> MEM bypass instead.
+//   * Two stall sources: the load-use interlock, and a multi-cycle EX
+//     for RV32M multiply/divide. Store *data* operands are exempt from
+//     the former and use a MEM/WB -> MEM bypass instead.
 //   * Static not-taken control flow; branches and jumps resolve in EX
 //     for a fixed 2-cycle taken penalty.
 //   * Harvard memories with combinational reads (see imem.v/dmem.v).
@@ -60,7 +61,9 @@ module cascade_core #(
     //==================================================================
     // forward declarations for backward-flowing control
     //==================================================================
-    wire        stall;
+    wire        stall_if;     // freeze PC + IF/ID
+    wire        stall_id;     // bubble ID/EX (load-use)
+    wire        stall_ex;     // hold ID/EX, bubble EX/MEM (multi-cycle EX)
     wire        flush;
     wire [31:0] ex_target;
     reg         halted;
@@ -76,7 +79,7 @@ module cascade_core #(
         if (!rst_n)          pc <= RESET_PC;
         else if (halting)    pc <= pc;
         else if (flush)      pc <= ex_target;
-        else if (!stall)     pc <= pc_plus4;
+        else if (!stall_if)  pc <= pc_plus4;
     end
 
     assign imem_addr = pc;
@@ -98,7 +101,7 @@ module cascade_core #(
                 if_id_valid <= 1'b0;
                 if_id_pc    <= 32'd0;
                 if_id_instr <= `NOP_INSTR;
-            end else if (!stall) begin
+            end else if (!stall_if) begin
                 if_id_valid <= 1'b1;
                 if_id_pc    <= pc;
                 if_id_instr <= imem_rdata;
@@ -120,7 +123,7 @@ module cascade_core #(
     wire        id_alu_b_imm;
     wire        id_mem_re;
     wire        id_mem_we;
-    wire [1:0]  id_wb_sel;
+    wire [2:0]  id_wb_sel;
     wire        id_branch;
     wire        id_jal;
     wire        id_jalr;
@@ -186,7 +189,7 @@ module cascade_core #(
     reg [1:0]  ex_alu_a_sel;
     reg        ex_alu_b_imm;
     reg        ex_mem_re, ex_mem_we;
-    reg [1:0]  ex_wb_sel;
+    reg [2:0]  ex_wb_sel;
     reg        ex_branch, ex_jal, ex_jalr;
     reg [1:0]  ex_csr_op;
     reg        ex_csr_uimm;
@@ -198,10 +201,13 @@ module cascade_core #(
     // A bubble carries no architectural side effects. It is kept in its
     // own synchronous branch rather than folded in with the reset: the
     // two look identical in simulation, but sharing the branch would
-    // make a synthesiser treat `flush` and `stall` as asynchronous
+    // make a synthesiser treat `flush` and `stall_id` as asynchronous
     // resets on every ID/EX register.
-    wire ex_bubble = flush || stall;
+    wire ex_bubble = flush || stall_id;
 
+    // `stall_ex` outranks the bubble: when a multi-cycle unit still owns
+    // EX, the instruction sitting there must not be disturbed, so ID/EX
+    // holds its contents rather than taking either a bubble or new work.
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             ex_valid     <= 1'b0;
@@ -230,6 +236,8 @@ module cascade_core #(
 `ifdef CASCADE_TRACE
             ex_instr     <= `NOP_INSTR;
 `endif
+        end else if (stall_ex) begin
+            // hold -- EX is still busy with what it already has
         end else if (ex_bubble) begin
             ex_valid     <= 1'b0;
             ex_rf_we     <= 1'b0;
@@ -357,6 +365,32 @@ module cascade_core #(
     wire [31:0] jalr_target = (op_a_fwd + ex_imm) & ~32'd1;
     assign      ex_target   = ex_jalr ? jalr_target : br_target;
 
+    // ---- RV32M multiply / divide ----
+    // The unit owns EX for several cycles. `start` fires only on the
+    // first of them; `stall_ex` holds the instruction in place until
+    // `md_done`, at which point the result joins the normal EX result
+    // mux and the pipeline moves on.
+    wire        ex_is_md = (ex_wb_sel == `WB_MD);
+    wire        md_done;
+    wire [31:0] md_result;
+
+    // Level-held request: true for every cycle EX holds a mul/div whose
+    // result is not ready. The unit latches operands on the first such
+    // cycle and ignores the request while it is working, so this doubles
+    // as the busy signal that drives the interlock.
+    wire        md_busy = ex_valid && ex_is_md && !md_done;
+
+    mul_div u_mul_div (
+        .clk    (clk),
+        .rst_n  (rst_n),
+        .req    (md_busy),
+        .funct3 (ex_f3),
+        .a      (op_a_fwd),
+        .b      (op_b_fwd),
+        .done   (md_done),
+        .result (md_result)
+    );
+
     // ---- CSR ----
     wire [31:0] csr_rdata;
     wire        csr_access  = ex_valid && (ex_csr_op != `CSR_NONE);
@@ -383,6 +417,7 @@ module cascade_core #(
         case (ex_wb_sel)
             `WB_PC4 : ex_result = ex_pc + 32'd4;
             `WB_CSR : ex_result = csr_rdata;
+            `WB_MD  : ex_result = md_result;
             default : ex_result = alu_y;
         endcase
     end
@@ -397,7 +432,7 @@ module cascade_core #(
     reg [2:0]  mem_f3;
     reg        mem_rf_we_r, mem_re_r, mem_we_r;
     reg [4:0]  mem_rd_r;
-    reg [1:0]  mem_wb_sel;
+    reg [2:0]  mem_wb_sel;
     reg        mem_halt, mem_illegal;
 `ifdef CASCADE_TRACE
     reg [31:0] mem_instr;
@@ -416,6 +451,21 @@ module cascade_core #(
             mem_we_r    <= 1'b0;
             mem_rd_r    <= 5'd0;
             mem_wb_sel  <= `WB_ALU;
+            mem_halt    <= 1'b0;
+            mem_illegal <= 1'b0;
+`ifdef CASCADE_TRACE
+            mem_instr   <= `NOP_INSTR;
+`endif
+        end else if (stall_ex) begin
+            // EX is occupied for more cycles, so nothing retires behind
+            // it. Only the signals with architectural side effects have
+            // to be cleared; the datapath contents are don't-care while
+            // `mem_valid` is low.
+            mem_valid   <= 1'b0;
+            mem_rf_we_r <= 1'b0;
+            mem_re_r    <= 1'b0;
+            mem_we_r    <= 1'b0;
+            mem_rd_r    <= 5'd0;
             mem_halt    <= 1'b0;
             mem_illegal <= 1'b0;
 `ifdef CASCADE_TRACE
@@ -592,8 +642,11 @@ module cascade_core #(
         .ex_valid       (ex_valid),
         .ex_mem_re      (ex_mem_re),
         .ex_rd          (ex_rd),
+        .ex_md_busy     (md_busy),
         .ex_take_branch (take_branch),
-        .stall          (stall),
+        .stall_if       (stall_if),
+        .stall_id       (stall_id),
+        .stall_ex       (stall_ex),
         .flush          (flush)
     );
 

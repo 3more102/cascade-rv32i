@@ -1,5 +1,5 @@
 # =====================================================================
-# Cascade RV32I on the Terasic DE10-Standard (Cyclone V 5CSXFC6D6F31C6)
+# Cascade RV32IM on the Terasic DE10-Standard (Cyclone V 5CSXFC6D6F31C6)
 #
 # Build from this directory:
 #     quartus_sh --flow compile cascade_de10
@@ -31,6 +31,7 @@ set_global_assignment -name VERILOG_FILE ../../rtl/forward_unit.v
 set_global_assignment -name VERILOG_FILE ../../rtl/hazard_unit.v
 set_global_assignment -name VERILOG_FILE ../../rtl/imem.v
 set_global_assignment -name VERILOG_FILE ../../rtl/imm_gen.v
+set_global_assignment -name VERILOG_FILE ../../rtl/mul_div.v
 set_global_assignment -name VERILOG_FILE ../../rtl/regfile.v
 set_global_assignment -name VERILOG_FILE ../../rtl/uart_tx.v
 

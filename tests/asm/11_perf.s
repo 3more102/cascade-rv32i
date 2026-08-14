@@ -108,6 +108,45 @@ taken:
     li   t0, 4                      # two instructions plus two flushed
     bne  t3, t0, fail
 
+    #---------------- a multiply holds EX for three cycles --------------
+    # Multi-cycle EX latency has no value signature at all: a divider
+    # that took forty cycles would still return the right quotient, and
+    # every co-simulation check in the repository would stay green. The
+    # three counts below are the only thing pinning it, for the same
+    # reason check 8 exists.
+    li   a0, 11
+    li   t5, 12345
+    li   t6, 6789
+    csrr t1, mcycle
+    mul  t4, t5, t6
+    csrr t2, mcycle
+    sub  t3, t2, t1
+    li   t0, 4                      # two instructions plus two stall cycles
+    bne  t3, t0, fail
+
+    #---------------- a divide holds it for thirty-four -----------------
+    # Constant latency, so this is an equality and not a bound.
+    li   a0, 12
+    csrr t1, mcycle
+    div  t4, t5, t6
+    csrr t2, mcycle
+    sub  t3, t2, t1
+    li   t0, 35                     # two instructions plus 33 stall cycles
+    bne  t3, t0, fail
+
+    #---------------- consuming the result costs nothing extra ----------
+    # The multi-cycle stall has already held the consumer in ID until the
+    # product reaches EX/MEM, so the ordinary bypass covers it and no
+    # load-use-style bubble is added on top of the stall.
+    li   a0, 13
+    csrr t1, mcycle
+    mul  t4, t5, t6
+    add  t4, t4, x0
+    csrr t2, mcycle
+    sub  t3, t2, t1
+    li   t0, 5                      # three instructions plus two stall cycles
+    bne  t3, t0, fail
+
     li   a0, 0
     ecall
 

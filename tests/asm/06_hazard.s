@@ -86,8 +86,12 @@ _start:
 
     #---------------- a load feeding a store's data operand -------------
     # rs2 of a store is not needed until MEM, so this must NOT stall --
-    # it is caught by the MEM/WB -> MEM store-data bypass instead.
+    # it is caught by the MEM/WB -> MEM store-data bypass instead. t2 is
+    # inverted first: check 9 left it holding this same 0x11223344, and
+    # without the poison a missing bypass would write the stale value
+    # right back, matching by coincidence instead of by correctness.
     li   a0, 10
+    xori t2, t2, -1
     lw   t2, 0(s0)
     sw   t2, 4(s0)
     lw   t3, 4(s0)

@@ -22,6 +22,9 @@ jobs:
       - name: Lint
         run: make lint
 
+      - name: Golden-model RV32M semantics
+        run: make check-model
+
       - name: Unit and directed tests
         run: make test
 

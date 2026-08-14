@@ -18,6 +18,22 @@
 // operand (rs1) of a store can force a stall. `rs2_at_ex` from the
 // decoder is what carries that distinction.
 //
+// Multi-cycle EX interlock
+// ------------------------
+// A MUL or DIV occupies EX for several cycles. That is a different
+// stall shape from the load-use case and the two must not be confused:
+//
+//   load-use  freeze PC and IF/ID, bubble ID/EX
+//             -- the consumer in ID has to be re-presented, so the
+//                slot it would have taken in EX must be emptied
+//
+//   multi-cycle EX  freeze PC, IF/ID *and* ID/EX, bubble EX/MEM
+//             -- the producer is in EX and must stay there, so ID/EX
+//                holds and the empty slot appears downstream instead
+//
+// They cannot both fire: one needs a load in EX, the other a mul/div.
+// The priority below is defensive, not load-bearing.
+//
 // Control hazards
 // ---------------
 // Branches and jumps resolve in EX under a static not-taken policy.
@@ -38,10 +54,15 @@ module hazard_unit (
     input  wire       ex_mem_re,
     input  wire [4:0] ex_rd,
 
+    // multi-cycle unit still working on the instruction in EX
+    input  wire       ex_md_busy,
+
     // resolved control transfer from EX
     input  wire       ex_take_branch,
 
-    output wire       stall,
+    output wire       stall_if,   // freeze PC and IF/ID
+    output wire       stall_id,   // bubble ID/EX
+    output wire       stall_ex,   // hold ID/EX, bubble EX/MEM
     output wire       flush
 );
 
@@ -50,7 +71,9 @@ module hazard_unit (
     wire hit_rs1 = id_use_rs1 && (id_rs1 == ex_rd);
     wire hit_rs2 = id_use_rs2 && id_rs2_at_ex && (id_rs2 == ex_rd);
 
-    assign stall = load_in_ex && (hit_rs1 || hit_rs2);
-    assign flush = ex_take_branch;
+    assign stall_ex = ex_md_busy;
+    assign stall_id = load_in_ex && (hit_rs1 || hit_rs2) && !stall_ex;
+    assign stall_if = stall_id || stall_ex;
+    assign flush    = ex_take_branch;
 
 endmodule

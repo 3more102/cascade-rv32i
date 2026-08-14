@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-randgen.py -- constrained-random RV32I program generator.
+randgen.py -- constrained-random RV32IM program generator.
 
 Directed tests prove that each instruction works. Random programs are
 what actually shake out the pipeline: they pack dependent instructions
@@ -33,6 +33,16 @@ RA, LOOPCTR, MEMBASE = 1, 5, 19
 POOL = [2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20]
 
 R_OPS = ["add", "sub", "sll", "slt", "sltu", "xor", "srl", "sra", "or", "and"]
+# RV32M needs no generator constraints at all: division by zero and the
+# -2^31 / -1 overflow are both given defined results by the ISA, so any
+# operand pair is legal and the model and the RTL must simply agree.
+MUL_OPS = ["mul", "mulh", "mulhsu", "mulhu"]
+DIV_OPS = ["div", "divu", "rem", "remu"]
+
+# Values worth landing on more often than chance would manage: the
+# divider's sign handling and the multiply's operand extension both
+# change behaviour exactly here.
+CORNERS = [0, 1, -1, 2, -2, 1 << 31, (1 << 31) - 1, -((1 << 31) - 1)]
 I_OPS = ["addi", "slti", "sltiu", "xori", "ori", "andi"]
 SH_OPS = ["slli", "srli", "srai"]
 LOADS = ["lw", "lh", "lhu", "lb", "lbu"]
@@ -108,6 +118,31 @@ class Gen:
             align = {"sw": 4, "sh": 2, "sb": 1}[op]
             self.emit("%s x%d, %d(x%d)" % (op, self.src(), self.offset(align), MEMBASE))
 
+    def muldiv(self):
+        """An RV32M operation, weighted towards multiplies.
+
+        Divides are emitted less often only because each one holds EX for
+        34 cycles; a program made mostly of them would spend its whole
+        budget in the divider instead of shaking the pipeline. x0 is
+        offered as a divisor deliberately -- divide-by-zero is a defined
+        result, not something to steer around.
+        """
+        if self.rng.random() < 0.65:
+            op = self.rng.choice(MUL_OPS)
+            b = self.src()
+        else:
+            op = self.rng.choice(DIV_OPS)
+            b = 0 if self.rng.random() < 0.12 else self.src()
+        # Corner values are seeded into the pool at reset, but by the
+        # middle of a program every register holds some arbitrary computed
+        # value. Reloading one here keeps -2^31 and friends turning up all
+        # the way through, which is where the sign handling actually lives.
+        a = self.src()
+        if self.rng.random() < 0.20:
+            a = self.dst()
+            self.emit("li x%d, %d" % (a, self.rng.choice(CORNERS)))
+        self.emit("%s x%d, x%d, x%d" % (op, self.dst(), a, b))
+
     def fwd_branch(self):
         """A branch that skips 1-4 instructions. Forward only, so the
         program can never loop here regardless of the register values."""
@@ -158,8 +193,10 @@ class Gen:
 
     def body_instr(self, allow_control=True):
         k = self.rng.random()
-        if k < 0.55:
+        if k < 0.45:
             self.arith()
+        elif k < 0.57:
+            self.muldiv()
         elif k < 0.75:
             self.mem()
         elif k < 0.80:
@@ -180,7 +217,11 @@ class Gen:
         self.lines.append("_start:")
         self.emit("li x%d, 0" % MEMBASE)
         for r in POOL:
-            self.emit("li x%d, %d" % (r, self.rng.randint(-(1 << 31), (1 << 31) - 1)))
+            if self.rng.random() < 0.30:
+                v = self.rng.choice(CORNERS)
+            else:
+                v = self.rng.randint(-(1 << 31), (1 << 31) - 1)
+            self.emit("li x%d, %d" % (r, v))
 
         emitted = 0
         while emitted < n:
@@ -203,7 +244,7 @@ class Gen:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="constrained-random RV32I generator")
+    ap = argparse.ArgumentParser(description="constrained-random RV32IM generator")
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--instrs", type=int, default=300)
     ap.add_argument("--mem-bytes", type=int, default=256)

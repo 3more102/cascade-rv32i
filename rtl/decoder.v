@@ -21,7 +21,7 @@ module decoder (
     output reg         alu_b_imm,
     output reg         mem_re,
     output reg         mem_we,
-    output reg  [1:0]  wb_sel,
+    output reg  [2:0]  wb_sel,
     output reg         branch,
     output reg         jal,
     output reg         jalr,
@@ -165,7 +165,16 @@ module decoder (
             end
 
             `OP_REG: begin
-                if ((funct7 != 7'b0000000) && (funct7 != 7'b0100000)) begin
+                if (funct7 == `F7_MULDIV) begin
+                    // RV32M: all eight funct3 encodings are defined.
+                    // The result comes from the multi-cycle unit, so
+                    // wb_sel steers past the ALU entirely.
+                    rf_we     = 1'b1;
+                    wb_sel    = `WB_MD;
+                    use_rs1   = 1'b1;
+                    use_rs2   = 1'b1;
+                    rs2_at_ex = 1'b1;
+                end else if ((funct7 != 7'b0000000) && (funct7 != 7'b0100000)) begin
                     illegal = 1'b1;
                 end else if ((funct7 == 7'b0100000) &&
                              (funct3 != 3'b000) && (funct3 != 3'b101)) begin

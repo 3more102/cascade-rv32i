@@ -31,7 +31,7 @@ done:
     li   a0, 1
     la   t0, msg
     sub  t1, s0, t0
-    li   t2, 42                     # length of the message below
+    li   t2, 43                     # length of the message below
     bne  t1, t2, fail
 
     li   a0, 0
@@ -42,4 +42,4 @@ fail:
 
     .data
 msg:
-    .string "Hello from Cascade, a 5-stage RV32I core.\n"
+    .string "Hello from Cascade, a 5-stage RV32IM core.\n"
