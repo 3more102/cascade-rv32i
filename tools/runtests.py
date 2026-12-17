@@ -111,11 +111,15 @@ def build_sim(build_dir, verbose, rtl_dir, gate_netlist=None):
 def unit_tests(build_dir, verbose, rtl_dir):
     """Compile and run the standalone module testbenches."""
     out = []
-    for tb, extra in (("tb_alu.v", ["alu.v"]), ("tb_regfile.v", ["regfile.v"])):
+    for tb, extra in (
+        ("tb_alu.v", ["alu.v"]),
+        ("tb_regfile.v", ["regfile.v"]),
+        ("tb_halt_side_effects.v", sorted(f for f in os.listdir(rtl_dir) if f.endswith(".v"))),
+    ):
         name = tb[:-2]
         exe = os.path.join(build_dir, name)
         cmd = ["iverilog", "-g2005", "-Wall",
-               "-I", rtl_dir, "-o", exe,
+               "-I", rtl_dir, "-s", name, "-o", exe,
                os.path.join(ROOT, "tb", tb)] + \
               [os.path.join(rtl_dir, e) for e in extra]
         r = run(cmd)

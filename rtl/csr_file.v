@@ -9,9 +9,9 @@
 //   0x305        mtvec                 read/write (no trap logic yet)
 //   0xF14        mhartid               reads 0
 //
-// Accesses happen in EX. That is safe because an instruction that has
-// reached EX can no longer be flushed -- only ID and IF are killed by a
-// taken branch -- so a CSR write in EX is never speculative.
+// Accesses happen in EX. A taken branch only flushes ID and IF, and the
+// core suppresses CSR accesses when an older ECALL/EBREAK is pending or
+// has already stopped the machine.
 //
 // mcycle/minstret are the two counters the testbench uses to report
 // cycles-per-instruction, so they are wired to real events: mcycle
