@@ -21,7 +21,7 @@ RTL      := $(wildcard rtl/*.v)
 TB       := $(wildcard tb/*.v)
 GATES    := $(BUILD)/cascade_core_gates.v
 
-.PHONY: all help test random synth gate-test mutate check-model lint wave \
+.PHONY: all help test test-uart random synth gate-test mutate check-model lint wave \
         fpga-prog quartus ci clean
 
 all: test
@@ -43,8 +43,12 @@ help:
 	@echo "  make clean"
 
 # ------------------------------------------------------------ testing
-test:
+test: test-uart
 	@$(PY) tools/runtests.py --build $(BUILD)
+
+test-uart: | $(BUILD)
+	@$(IVERILOG) -g2005 -Wall -s tb_uart -o $(BUILD)/tb_uart tb/tb_uart.v rtl/uart_tx.v
+	@vvp $(BUILD)/tb_uart
 
 random:
 	@$(PY) tools/runtests.py --build $(BUILD) --random $(N)
