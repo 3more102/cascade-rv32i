@@ -393,7 +393,10 @@ module cascade_core #(
 
     // ---- CSR ----
     wire [31:0] csr_rdata;
-    wire        csr_access  = ex_valid && (ex_csr_op != `CSR_NONE);
+    // A halt already in MEM is older than this EX instruction. Suppress
+    // the CSR side effect before that halt reaches WB and raises halting.
+    wire        csr_access  = ex_valid && (ex_csr_op != `CSR_NONE) &&
+                              !(mem_valid && mem_halt) && !halting;
     wire [31:0] csr_wdata   = ex_csr_uimm ? {27'd0, ex_rs1} : op_a_fwd;
     // csrrs/csrrc with a zero source field must not write the CSR
     wire        csr_wr_en   = (ex_csr_op == `CSR_RW) ? 1'b1 : (ex_rs1 != 5'd0);
@@ -530,7 +533,7 @@ module cascade_core #(
     assign dmem_wdata = st_data;
     assign dmem_wstrb = st_strb;
     assign dmem_we    = mem_valid && mem_we_r && !halting;
-    assign dmem_re    = mem_valid && mem_re_r;
+    assign dmem_re    = mem_valid && mem_re_r && !halting;
 
     reg [7:0] ld_byte;
     always @(*) begin
@@ -618,8 +621,8 @@ module cascade_core #(
     assign retire   = wb_valid && !halted;
 
     // The machine stops when ECALL/EBREAK commits. `halting` also kills
-    // the data-memory write of the instruction sitting in MEM behind it,
-    // which is younger in program order and must not take effect.
+    // the data-memory requests of the instruction sitting in MEM behind
+    // it, which is younger in program order and must not take effect.
     assign halting = halted || (wb_valid && wb_halt);
 
     always @(posedge clk or negedge rst_n) begin
