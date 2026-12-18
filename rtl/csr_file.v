@@ -72,7 +72,15 @@ module csr_file (
             mscratch <= 32'd0;
             mtvec    <= 32'd0;
         end else begin
-            mcycle   <= mcycle + 64'd1;
+            // An explicit write replaces one half of the pre-edge counter.
+            // In particular a low-word write must not propagate a carry
+            // from the discarded increment into the preserved high word.
+            if (do_wr && addr == `CSR_MCYCLE)
+                mcycle <= {mcycle[63:32], next};
+            else if (do_wr && addr == `CSR_MCYCLEH)
+                mcycle <= {next, mcycle[31:0]};
+            else
+                mcycle <= mcycle + 64'd1;
             if (retire)
                 minstret <= minstret + 64'd1;
 
@@ -80,8 +88,6 @@ module csr_file (
                 case (addr)
                     `CSR_MSCRATCH : mscratch      <= next;
                     `CSR_MTVEC    : mtvec         <= next;
-                    `CSR_MCYCLE   : mcycle[31:0]  <= next;
-                    `CSR_MCYCLEH  : mcycle[63:32] <= next;
                     `CSR_MINSTRET : minstret[31:0]  <= next;
                     `CSR_MINSTRETH: minstret[63:32] <= next;
                     default       : ;   // read-only or unimplemented: ignore
