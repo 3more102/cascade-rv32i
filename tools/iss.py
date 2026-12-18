@@ -243,7 +243,7 @@ class ISS:
             pass
         elif op == 0x73:                                      # system
             if f3 == 0:
-                if (insn >> 20) in (0x000, 0x001):
+                if rs1 == 0 and rd == 0 and (insn >> 20) in (0x000, 0x001):
                     self.commit(pc, insn, None, None)
                     raise Halt(self.regs[10], "ecall" if (insn >> 20) == 0 else "ebreak")
                 illegal = True
