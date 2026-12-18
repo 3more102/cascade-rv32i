@@ -21,7 +21,13 @@ module uart_tx #(
     output reg        tx
 );
 
-    localparam integer DIV = CLK_HZ / BAUD;
+    // A nonpositive or sub-cycle bit period cannot be represented.
+    generate
+        if (BAUD <= 0 || CLK_HZ < BAUD) begin : invalid_rate
+            initial $fatal(1, "UART requires 0 < BAUD <= CLK_HZ");
+        end
+    endgenerate
+    localparam integer DIV = (BAUD > 0) ? CLK_HZ / BAUD : 0;
 
     reg [15:0] cnt;
     reg [3:0]  bit_idx;
