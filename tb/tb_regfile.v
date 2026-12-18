@@ -79,6 +79,15 @@ module tb_regfile;
         expect(rs1_data, 32'hA000_0008, "unrelated read");
         @(negedge clk); we = 0;
 
+        // A held write must neither forward nor commit while reset is active.
+        @(negedge clk);
+        rst_n = 0; we = 1; rd_addr = 7; rd_data = 32'hdeadbeef;
+        rs1_addr = 7; rs2_addr = 7; #1;
+        expect(rs1_data, 32'd0, "reset rs1");
+        expect(rs2_data, 32'd0, "reset rs2");
+        @(negedge clk); we = 0; rst_n = 1; #1;
+        expect(rs1_data, 32'd0, "reset discarded");
+
         if (errors == 0) $display("tb_regfile: PASS");
         else begin
             $display("tb_regfile: FAIL (%0d mismatches)", errors);
