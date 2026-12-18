@@ -12,7 +12,7 @@
 //======================================================================
 module imem #(
     parameter integer WORDS    = 1024,
-    parameter integer AW       = 10,          // log2(WORDS)
+    parameter integer AW       = 10,          // enough index bits for WORDS
     parameter         INIT_HEX = ""
 ) (
     input  wire [31:0] addr,
@@ -29,6 +29,8 @@ module imem #(
             $readmemh(INIT_HEX, mem);
     end
 
-    assign rdata = mem[addr[AW+1:2]];
+    // Retain upper address aliases, but return the fill NOP for index holes.
+    wire [AW-1:0] word_index = addr[AW+1:2];
+    assign rdata = ({1'b0, word_index} < WORDS) ? mem[word_index] : 32'h0000_0013;
 
 endmodule
