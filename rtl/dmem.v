@@ -9,7 +9,7 @@
 //======================================================================
 module dmem #(
     parameter integer WORDS    = 1024,
-    parameter integer AW       = 10,          // log2(WORDS)
+    parameter integer AW       = 10,          // enough index bits to address WORDS
     parameter         INIT_HEX = ""
 ) (
     input  wire        clk,
@@ -32,8 +32,11 @@ module dmem #(
 
     wire [AW-1:0] widx = addr[AW+1:2];
 
+    // Upper address bits still alias; holes within the index range do not.
+    wire in_range = {1'b0, widx} < WORDS;
+
     always @(posedge clk) begin
-        if (we) begin
+        if (we && in_range) begin
             if (wstrb[0]) mem[widx][ 7: 0] <= wdata[ 7: 0];
             if (wstrb[1]) mem[widx][15: 8] <= wdata[15: 8];
             if (wstrb[2]) mem[widx][23:16] <= wdata[23:16];
@@ -41,6 +44,6 @@ module dmem #(
         end
     end
 
-    assign rdata = mem[widx];
+    assign rdata = in_range ? mem[widx] : 32'd0;
 
 endmodule
