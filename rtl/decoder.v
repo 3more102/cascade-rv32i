@@ -198,7 +198,8 @@ module decoder (
                 case (funct3)
                     3'b000: begin
                         // ECALL / EBREAK -- both stop the machine.
-                        if ((instr[31:20] == 12'h000) || (instr[31:20] == 12'h001))
+                        if (!(|instr[19:15]) && !(|instr[11:7]) &&
+                            ((instr[31:20] == 12'h000) || (instr[31:20] == 12'h001)))
                             halt = 1'b1;
                         else
                             illegal = 1'b1;
