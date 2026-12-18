@@ -111,7 +111,8 @@ def build_sim(build_dir, verbose, rtl_dir, gate_netlist=None):
 def unit_tests(build_dir, verbose, rtl_dir):
     """Compile and run the standalone module testbenches."""
     out = []
-    for tb, extra in (("tb_alu.v", ["alu.v"]), ("tb_regfile.v", ["regfile.v"])):
+    for tb, extra in (("tb_alu.v", ["alu.v"]), ("tb_regfile.v", ["regfile.v"]),
+                      ("tb_fence_decode.v", ["decoder.v"])):
         name = tb[:-2]
         exe = os.path.join(build_dir, name)
         cmd = ["iverilog", "-g2005", "-Wall",

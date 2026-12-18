@@ -192,6 +192,7 @@ module decoder (
 
             `OP_FENCE: begin
                 // FENCE / FENCE.I retire as NOPs: single hart, no caches.
+                if (funct3 != 3'b000 && funct3 != 3'b001) illegal = 1'b1;
             end
 
             `OP_SYSTEM: begin

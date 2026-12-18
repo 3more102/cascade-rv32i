@@ -240,7 +240,7 @@ class ISS:
                     v = u32(a & rhs)
                 wr = (rd, v)
         elif op == 0x0F:                                      # fence
-            pass
+            illegal = f3 not in (0, 1)
         elif op == 0x73:                                      # system
             if f3 == 0:
                 if (insn >> 20) in (0x000, 0x001):
