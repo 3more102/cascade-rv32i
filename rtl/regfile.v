@@ -29,7 +29,7 @@ module regfile (
     reg [31:0] regs [0:31];
     integer    i;
 
-    wire wr_en = we && (rd_addr != 5'd0);
+    wire wr_en = rst_n && we && (rd_addr != 5'd0);
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
