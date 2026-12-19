@@ -8,15 +8,18 @@ Both files hold one line per retired instruction:
 
 The comparison stops at the first divergence and prints the surrounding
 window from both logs, which is normally enough to name the guilty
-instruction without opening a waveform. A field of all `x` is a
-wildcard, used for values a functional model cannot know (the cycle
-counter).
+instruction without opening a waveform. The reference may use
+`xxxxxxxx` for a register value it cannot predict (such as a cycle
+counter). An RTL result must always be fully defined.
 """
 
 import argparse
+import re
 import sys
 
 FIELDS = ["pc", "insn", "rd", "rd_wdata", "mem_we", "mem_addr", "mem_wdata", "wstrb"]
+WIDTHS = [8, 8, 2, 8, 1, 8, 8, 1]
+HEX = re.compile(r"[0-9a-fA-F]+")
 CONTEXT = 4
 
 
@@ -30,10 +33,16 @@ def load(path):
     return out
 
 
-def field_eq(a, b):
-    if set(a) == {"x"} or set(b) == {"x"}:
+def model_wildcard(name, value):
+    return name == "rd_wdata" and value.lower() == "xxxxxxxx"
+
+
+def valid_field(name, value, width, *, reference):
+    if reference and model_wildcard(name, value):
         return True
-    return a.lower() == b.lower()
+    if name == "mem_we":
+        return value in ("0", "1")
+    return len(value) == width and HEX.fullmatch(value) is not None
 
 
 def window(lines, i, tag):
@@ -62,8 +71,15 @@ def main():
         if len(rtl[i]) != len(FIELDS) or len(ref[i]) != len(FIELDS):
             print("%sMALFORMED trace line %d" % (label, i))
             return 1
-        for fi, fname in enumerate(FIELDS):
-            if not field_eq(rtl[i][fi], ref[i][fi]):
+        for fi, (fname, width) in enumerate(zip(FIELDS, WIDTHS)):
+            rtl_value, ref_value = rtl[i][fi], ref[i][fi]
+            for tag, value, reference in (("RTL", rtl_value, False),
+                                          ("REF", ref_value, True)):
+                if not valid_field(fname, value, width, reference=reference):
+                    print("%sMALFORMED %s trace at retired instruction %d, field '%s': %r"
+                          % (label, tag, i, fname, value))
+                    return 1
+            if not model_wildcard(fname, ref_value) and rtl_value.lower() != ref_value.lower():
                 print("%sMISMATCH at retired instruction %d, field '%s'"
                       % (label, i, fname))
                 print("    RTL = %s" % rtl[i][fi])
