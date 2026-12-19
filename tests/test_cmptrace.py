@@ -58,7 +58,7 @@ class TraceComparisonTest(unittest.TestCase):
         valid = COUNTER.replace("b00021f3", "B00021F3")
         self.assertEqual(self.compare(valid, COUNTER).returncode, 0)
         mismatch = self.compare(COUNTER.replace("00000012", "00000013"), COUNTER)
-        self.assertEqual(mismatch.returncode, 1, mismatch.stdout)
+        self.assertEqual(mismatch.returncode, 1)
         self.assertIn("MISMATCH", mismatch.stdout)
 
 
