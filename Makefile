@@ -44,6 +44,7 @@ help:
 
 # ------------------------------------------------------------ testing
 test:
+	@$(PY) -m unittest discover -s tests -p test_cmptrace.py
 	@$(PY) tools/runtests.py --build $(BUILD)
 
 random:
