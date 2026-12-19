@@ -118,8 +118,11 @@ the reason is worth stating: the counter is read in EX while two or
 three older instructions are still draining through MEM and WB, and
 *how many* depends on where the pipeline last stalled. Both counters are
 therefore emitted as `xxxxxxxx` by the model and treated as don't-cares
-by the checker. `11_perf.s` checks them against the RTL alone and is
-excluded from co-simulation — it is the only test in the suite that is.
+only in the reference register-data field. The checker still requires a
+known eight-digit RTL value there and rejects unknown or malformed fields
+rather than treating an undefined hardware value as a match. `11_perf.s`
+checks the counters against the RTL alone and is the only test excluded
+from co-simulation.
 
 ---
 
