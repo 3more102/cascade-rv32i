@@ -150,6 +150,24 @@ OP_R, OP_I, OP_LD, OP_ST, OP_BR = 0x33, 0x13, 0x03, 0x23, 0x63
 OP_JAL, OP_JALR, OP_LUI, OP_AUIPC, OP_SYS = 0x6F, 0x67, 0x37, 0x17, 0x73
 
 
+def strip_comment(line):
+    """Drop comment delimiters only when they are outside a quoted literal."""
+    quoted = escaped = False
+    for i, ch in enumerate(line):
+        if quoted:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quoted = False
+        elif ch == '"':
+            quoted = True
+        elif ch in "#;" or (ch == "/" and line[i:i + 2] == "//"):
+            return line[:i]
+    return line
+
+
 def split_ops(rest):
     """Split an operand list on commas that are not inside parentheses."""
     out, depth, cur = [], 0, ""
@@ -239,11 +257,7 @@ class Assembler:
         section = "text"
         pc = 0
         for lineno, raw in enumerate(src.splitlines(), 1):
-            line = re.sub(r"(#|//).*$", "", raw)
-            # strip ';' comments but keep them out of .string literals
-            if '"' not in line:
-                line = re.sub(r";.*$", "", line)
-            line = line.strip()
+            line = strip_comment(raw).strip()
             while line:
                 m = re.match(r"^([A-Za-z_.$][\w.$]*)\s*:", line)
                 if not m:
