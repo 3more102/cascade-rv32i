@@ -111,7 +111,7 @@ def enc_csr(csr, src, f3, rd):
     # through the signed immediate check.
     if not 0 <= csr <= 0xFFF:
         raise AsmError("CSR address %#x out of range" % csr)
-    return (csr << 20) | ((src & 0x1F) << 15) | (f3 << 12) | (rd << 7) | OP_SYS
+    return (csr << 20) | (_chk(src, 5, signed=False) << 15) | (f3 << 12) | (rd << 7) | OP_SYS
 
 
 def enc_u(imm, rd, op):
@@ -449,7 +449,7 @@ class Assembler:
         t = tok.strip().lower()
         if t in CSR_NAMES:
             return CSR_NAMES[t]
-        return self.value(tok) & 0xFFF
+        return self.value(tok)
 
     # -- driver ----------------------------------------------------------
     def assemble(self, src):
