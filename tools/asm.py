@@ -146,6 +146,23 @@ BRANCHES = {"beq": 0, "bne": 1, "blt": 4, "bge": 5, "bltu": 6, "bgeu": 7}
 CSR_OPS = {"csrrw": 1, "csrrs": 2, "csrrc": 3,
            "csrrwi": 5, "csrrsi": 6, "csrrci": 7}
 
+# Encoders index operand lists directly; validate their supported forms
+# first so extra operands or a trailing comma cannot silently disappear.
+OPERAND_COUNTS = {
+    **dict.fromkeys((*R_OPS, *I_OPS, *ISH_OPS, *BRANCHES, *CSR_OPS,
+                     "bgt", "ble", "bgtu", "bleu"), (3,)),
+    **dict.fromkeys((*LOADS, *STORES, "lui", "auipc", "mv", "not",
+                     "neg", "seqz", "snez", "sltz", "sgtz", "beqz",
+                     "bnez", "blez", "bgez", "bltz", "bgtz", "li", "la",
+                     "csrr", "csrw", "csrs", "csrc", "csrwi", "csrsi",
+                     "csrci"), (2,)),
+    **dict.fromkeys(("j", "jr", "call"), (1,)),
+    **dict.fromkeys(("nop", "ret", "ecall", "ebreak", "fence.i"), (0,)),
+    "jal": (1, 2),
+    "jalr": (1, 2, 3),
+    "fence": (0, 2),
+}
+
 OP_R, OP_I, OP_LD, OP_ST, OP_BR = 0x33, 0x13, 0x03, 0x23, 0x63
 OP_JAL, OP_JALR, OP_LUI, OP_AUIPC, OP_SYS = 0x6F, 0x67, 0x37, 0x17, 0x73
 
@@ -338,6 +355,12 @@ class Assembler:
 
     def encode(self, pc, op, rest):
         o = split_ops(rest)
+        allowed = OPERAND_COUNTS.get(op)
+        if allowed is not None and (len(o) not in allowed or
+                                    rest.rstrip().endswith(",") or
+                                    any(not operand for operand in o)):
+            raise AsmError("%s expects %s operand(s)" %
+                           (op, " or ".join(str(n) for n in allowed)))
 
         # ---------------- pseudo-instructions ----------------
         if op == "nop":
