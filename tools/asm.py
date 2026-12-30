@@ -264,10 +264,17 @@ class Assembler:
                 if op in (".text", ".data"):
                     section = op[1:]
                 elif op == ".globl" or op == ".global" or op == ".align":
-                    if op == ".align" and section == "data":
+                    if op == ".align":
                         n = 1 << int(rest, 0)
-                        while len(self.data) % n:
-                            self.data.append(0)
+                        if section == "data":
+                            while len(self.data) % n:
+                                self.data.append(0)
+                        else:
+                            # Text addresses are word-aligned. Use executable
+                            # NOPs and advance the pass-1 PC before later labels.
+                            while pc % n:
+                                self.text.append((pc, "nop", "", lineno))
+                                pc += 4
                 elif op == ".equ" or op == ".set":
                     name, val = split_ops(rest)
                     self.equ[name.strip()] = self.value(val)
