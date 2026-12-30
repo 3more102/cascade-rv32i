@@ -287,9 +287,10 @@ class Assembler:
                     if not (lit.startswith('"') and lit.endswith('"')):
                         raise AsmError("bad string literal")
                     body = lit[1:-1]
-                    body = (body.replace("\\n", "\n").replace("\\t", "\t")
-                                .replace("\\0", "\0").replace('\\"', '"')
-                                .replace("\\\\", "\\"))
+                    # Decode escapes in one pass: an escaped backslash
+                    # must not be reinterpreted as the start of another escape.
+                    escapes = {"n": "\n", "t": "\t", "0": "\0", '"': '"', "\\": "\\"}
+                    body = re.sub(r'\\([nt0"\\])', lambda m: escapes[m.group(1)], body)
                     self.data += body.encode("latin-1")
                     if op != ".ascii":
                         self.data.append(0)
