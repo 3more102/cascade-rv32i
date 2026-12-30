@@ -381,6 +381,8 @@ class Assembler:
             # low 12 bits back down, so the pair reconstructs v exactly.
             rd = reg(o[0])
             v = self.value(o[1], pc)
+            if op == "li" and not -(1 << 31) <= v < (1 << 32):
+                raise AsmError("li immediate %d does not fit in 32-bit register" % v)
             hi = ((v + 0x800) >> 12) & 0xFFFFF
             lo = ((v + 0x800) & 0xFFF) - 0x800
             return [enc_u(hi, rd, OP_LUI), enc_i(lo, rd, 0, rd, OP_I)]
