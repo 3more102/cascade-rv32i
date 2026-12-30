@@ -275,8 +275,9 @@ class Assembler:
                     # a raw instruction word: the only way to place an
                     # encoding the assembler has no mnemonic for, which
                     # is how the illegal-instruction tests are written
-                    self.text.append((pc, op, rest, lineno))
-                    pc += 4
+                    for item in split_ops(rest):
+                        self.text.append((pc, op, item, lineno))
+                        pc += 4
                 elif op in (".word", ".half", ".byte"):
                     width = {".word": 4, ".half": 2, ".byte": 1}[op]
                     for item in split_ops(rest):
