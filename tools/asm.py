@@ -501,8 +501,14 @@ def main():
                          % (args.source, len(words), args.imem_words))
         return 1
 
+    dmem = data_to_words(data)
+    if args.dmem_words and len(dmem) > args.dmem_words:
+        sys.stderr.write("%s: data image is %d words, data memory holds %d\n"
+                         % (args.source, len(dmem), args.dmem_words))
+        return 1
+
     write_hex(args.out + ".imem.hex", words, args.imem_words, 0x00000013)
-    write_hex(args.out + ".dmem.hex", data_to_words(data), args.dmem_words, 0)
+    write_hex(args.out + ".dmem.hex", dmem, args.dmem_words, 0)
 
     if args.listing:
         for i, w in enumerate(words):

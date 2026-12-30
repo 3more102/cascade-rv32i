@@ -345,9 +345,15 @@ def main():
                          % (len(imem), args.imem_words))
         return 2
 
+    dmem = read_hex(args.dmem_hex) if args.dmem_hex else []
+    if len(dmem) > args.dmem_words:
+        sys.stderr.write("data image is %d words, data memory holds %d\n"
+                         % (len(dmem), args.dmem_words))
+        return 2
+
     iss = ISS(imem, args.dmem_words, args.imem_words)
-    if args.dmem_hex:
-        for i, w in enumerate(read_hex(args.dmem_hex)):
+    if dmem:
+        for i, w in enumerate(dmem):
             iss.dmem[i] = w
 
     try:
