@@ -315,13 +315,25 @@ class ISS:
         raise Halt(-2, "instruction limit (%d) reached" % limit)
 
 
-def read_hex(path):
+def read_hex(path, fill=0, max_words=None):
+    """Read hexadecimal words and readmemh @word-address directives."""
     words = []
+    index = 0
     with open(path) as f:
         for line in f:
-            line = line.split("//")[0].strip()
-            if line and not line.startswith("@"):
-                words.append(int(line, 16))
+            for token in line.split("//")[0].split():
+                if token.startswith("@"):
+                    index = int(token[1:], 16)
+                    # Reject sparse addresses outside the selected memory
+                    # before filling potentially enormous intermediate gaps.
+                    if index < 0 or (max_words is not None and index >= max_words):
+                        raise ValueError("sparse word address %s outside memory" % token)
+                    continue
+                value = int(token, 16)
+                if index >= len(words):
+                    words.extend([fill] * (index + 1 - len(words)))
+                words[index] = value
+                index += 1
     return words
 
 
@@ -336,7 +348,13 @@ def main():
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
-    imem = read_hex(args.imem_hex)
+    try:
+        imem = read_hex(args.imem_hex, fill=0x00000013, max_words=args.imem_words)
+        dmem = (read_hex(args.dmem_hex, max_words=args.dmem_words)
+                if args.dmem_hex else [])
+    except ValueError as e:
+        sys.stderr.write("%s\n" % e)
+        return 2
     if not imem:
         sys.stderr.write("empty instruction image\n")
         return 2
@@ -346,9 +364,8 @@ def main():
         return 2
 
     iss = ISS(imem, args.dmem_words, args.imem_words)
-    if args.dmem_hex:
-        for i, w in enumerate(read_hex(args.dmem_hex)):
-            iss.dmem[i] = w
+    for i, w in enumerate(dmem):
+        iss.dmem[i] = w
 
     try:
         iss.run(args.limit)
